@@ -1,0 +1,183 @@
+---
+title: "Assignment 4"
+format: pdf
+editor: visual
+---
+
+## Introduction
+
+Tobacco smoking represents one of the most significant modifiable risk factors for cardiovascular disease and ranks among the leading causes of preventable morbidity and mortality globally. Its causal relationship with coronary artery disease, heart failure, and stroke is well-documented. Conversely, smoking cessation has been linked to substantial health benefits. Cardiovascular health improves rapidly after quitting, with coronary event recurrence risk declining to that of nonsmokers within 3 years and post-myocardial infarction mortality decreasing by half within 3–5 years. Despite this, quitting smoking remains a major challenge for many patients. Quantifying how smoking affects other aspects of patient's lives, such as medical costs, could therefore inform public health interventions, and help develop strategies for smoking cessation in patients with and without cardiac disease.
+
+Beyond the direct costs of treating smoking-related diseases, the economic impact of tobacco use manifests through increased healthcare utilization, prolonged hospital stays, and higher rates of complications and readmissions. For patients with pre-existing cardiac disease, smoking thus represents both a prognostic factor and a potential driver of healthcare costs through disease progression, additional treatment, and adverse outcomes. However, whether smoking's economic impact differs meaningfully between cardiac and non-cardiac populations has not been systematically examined.
+
+This study sought to quantify and compare the association of smoking and medical costs in patients with established cardiac disease versus those without cardiac conditions. By examining these populations separately and in comparison, we seek to provide evidence that could inform both clinical decision-making and health policy interventions targeting smoking cessation in high-risk cardiovascular populations.
+
+## Methods
+
+For this study we used data of patients who were prospectively enrolled in the Cardiac Costs Study, a population-based cohort of adults aged ≥18 years being followed for cardiovascular outcomes and associated healthcare costs. The dataset included baseline data on demographic characteristics, smoking status, cardiac disease diagnosis, and healthcare costs within a follow-up period of one year. We included patients regardless of their smoking status or cardiac disease status to enable comparative analyses across subgroups.
+
+The primary outcome was total medical costs, defined as inpatient costs, outpatient costs, pharmacy costs, and emergency department visits, over a 1-year follow-up period. We defined smoking as self-reported smoking in the past year at baseline. Patients were classified as having cardiac disease or no cardiac disease at baseline based on ICD-codes from medical records.
+
+### Statistical analysis
+
+Descriptive statistics were calculated for all variables. We performed bivariate analyses to examine the relationship between smoking status and medical costs, stratified by cardiac disease status. We used Student's t-tests to compare costs between smokers and non-smokers within each cardiac disease stratum.
+
+We performed multivariable linear regression to assess the independent association between smoking and medical costs while adjusting for potential confounders (age, sex, and cardiac disease status). We included interaction terms between smoking status and cardiac disease status to evaluate whether the effect of smoking on costs differed between patients with and without cardiac disease.
+
+$$
+\text{Cost} = \beta_0 + \beta_1(\text{Smoking}) + \beta_2(\text{Cardiac Disease}) + \beta_3(\text{Smoking} \times \text{Cardiac Disease}) + \beta_4(\text{Age}) + \beta_5(\text{Sex}) + \epsilon
+$$
+
+All analyses were performed using R version 4.4.1.
+
+## Results
+
+A total of 5000 patients were included in the analysis. The median age among the cohort was 45 years (IQR 31 to 59). A total of 4,725 (94.5%) participants had no cardiac disease and 275 (5.5%) had established cardiac disease. The proportion of males was higher in the group with cardiac disease than the group without cardiac disease (88% vs. 40%). The prevalence of current smoking was 10.9% (n=513) among patients without cardiac disease and 48.4% (n=133) among patients with cardiac disease (Table 1).
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+library(readr)
+library(dplyr)
+library(table1) # package for generating tables
+library(tidyverse)
+library(broom)
+library(ggplot2)
+library(ggpubr)
+
+#load data
+cohort <- read_csv("/Users/meri/Documents/Postdoc/T32/HPH203/cohort.csv")
+
+# Change factor labels for nicer outputs
+cohort <- cohort %>%
+  mutate(
+    cardiac = factor(
+      cardiac, 
+      levels = c(0, 1),
+      labels = c("No Cardiac Disease", "Cardiac Disease")
+    ),
+    smoke = factor(
+      smoke,
+      levels = c(0, 1),
+      labels = c("Non-smoker", "Smoker")
+    ),
+    sex = factor(
+      female,
+      levels = c(0, 1),
+      labels = c("Male", "Female")
+    )
+  )
+
+# Table 1 with cohort characteristics
+
+# function for adding IQR to Table 1
+med_IQR_cont <- function(x) {
+  with(stats.apply.rounding(stats.default(x), digits = 2), 
+       c("",
+         "Median [IQR]" = sprintf("%s [%s, %s]", MEDIAN, Q1, Q3)))
+}
+
+table1(~age+ sex +smoke |cardiac, data=cohort,
+       render.continuous = med_IQR_cont)
+
+```
+
+When comparing annual healthcare costs between smokers and non-smokers within cardiac disease strata, we noted significantly higher costs among patients who smoked compared to patients who did not smoke, both among patients with (mean costs \$10500, SD 349 vs. \$9990, SD 358) and without cardiac disease (mean costs \$9760, SD 373 vs. \$9300, SD 374, Figure 1).
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+# Medical costs startified by smoking status and cardiac disease
+table1(~cost |cardiac*smoke, data=cohort)
+
+```
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+#t-test for costs in smokers vs non-smokers stratified by cardiac disease
+no_cardiac_test <- t.test(cost ~ smoke, 
+                          data = cohort %>% filter(cardiac == "No Cardiac Disease"))
+cardiac_test <- t.test(cost ~ smoke, 
+                       data = cohort %>% filter(cardiac == "Cardiac Disease"))
+
+# Create the figure
+cardiac_boxplot <- ggplot(cohort, aes(x = cardiac, y = cost, fill = smoke)) +
+  geom_boxplot() +
+  stat_compare_means(method = "t.test", 
+                     method.args = list(var.equal = FALSE),
+                     label = "p.format",
+                     label.y.npc = 0.95) +
+  labs(title = "Figure 1. Medical Costs by Smoking Status and Cardiac Disease",
+       x = "Cardiac Disease",
+       y = "Medical Costs ($)",
+       fill = "Smoking Status") +
+  scale_fill_manual(values = c("Non-smoker" = "lightblue", 
+                                "Smoker" = "grey60")) +
+  theme_minimal() +
+  theme(legend.position = "right",
+        strip.text = element_text(size = 12, face = "bold"))
+# Display
+print(cardiac_boxplot)
+
+```
+
+In multivariable linear regression adjusted for age and sex, smoking was independently associated with increased medical costs (β=512.0, 95% CI: 491.0 to 532.9, p \< 0.001, Figure 2). Cardiac disease was also independently associated with higher costs (β=524.8, 95% CI:485.1 to 562.4, p \< 0.001). However, the interaction term between smoking and cardiac disease was non-significant (β=-\$8.8, 95% CI: -66.7 to 49.1, p = 0.77), indicating that the effect of smoking on medical costs does not differ significantly between patients with and without cardiac disease.
+
+```{r}
+#| echo: false
+#| message: false
+#| warning: false
+
+#Full regression model with interaction term
+model <- lm(cost ~ smoke * cardiac + age + sex, 
+            data = cohort)
+
+#summary(model)
+model_coef <- broom::tidy(model, conf.int = TRUE)
+
+# Create coefficient plot (excluding intercept)
+figure_coefficients <- model_coef %>%
+  filter(term != "(Intercept)") %>%
+  mutate(term = case_when(
+    term == "smokeSmoker" ~ "Smoker (vs Non-smoker)",
+    term == "cardiacCardiac Disease" ~ "Cardiac Disease (vs No Cardiac)",
+    term == "smokeSmoker:cardiacCardiac Disease" ~ "Smoker × Cardiac Disease",
+    term == "age" ~ "Age (per year)",
+    term == "sexMale" ~ "Male (vs Female)",
+    term == "sexFemale" ~ "Female (vs Male)",
+    TRUE ~ term  # keep original if no match
+  )) %>%
+  ggplot(aes(x = estimate, y = reorder(term, estimate))) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_errorbarh(aes(xmin = conf.low, xmax = conf.high), 
+                 height = 0.2, size = 1) +
+  geom_point(size = 3, color = "mediumblue") +
+  labs(title = "Figure 2. Multivariable Regression Results",
+       subtitle = "Effect Estimates on Medical Costs with 95% Confidence Intervals",
+       x = "Coefficient Estimate ($)",
+       y = "") +
+  theme_minimal(base_size = 12) +
+  theme(plot.title = element_text(hjust = 0.5, face = "bold"),
+        plot.subtitle = element_text(hjust = 0.5, size = 10))
+
+print(figure_coefficients)
+```
+
+## Discussion
+
+We studied the association of smoking and healtcare costs in a large cohort of 5000 individuals. Our analysis demonstrates that smoking independently increases medical costs by approximately $512 annually, with a similar magnitude of effect observed in both cardiac and non-cardiac patients. The non-significant interaction term suggests that smoking's economic impact is consistent across cardiovascular risk strata rather than amplified in cardiac disease patients.
+
+However, the additive relationship between smoking and cardiac disease, where patients with both risk factors experience the combined cost burden of each, highlights the substantial economic impact of multiple cardiovascular risk factors. Given the markedly higher smoking prevalence among cardiac disease patients (48.4% vs 10.9%), targeted cessation programs in this population could yield significant cost reductions in addition to proven health benefits.
+
+Study limitations include the observational nature of this study, which limits the examination of causality between smoking and healthcare costs. Due to the limited data collection, it is possible that some residual confounding remains. Future longitudinal research examining cost trajectories following smoking cessation in diverse populations would strengthen the evidence base for targeted interventions.
+
+In conclusion, smoking imposes a consistent economic burden across cardiovascular risk groups, and its combination with cardiac disease creates substantial additive healthcare costs. These findings emphasize smoking cessation as a cost-effective priority that could serve as an additional motivational strategy for quitting smoking across all patient populations.
+
+## AI Statement
+Generative AI was not used for this assignment.
